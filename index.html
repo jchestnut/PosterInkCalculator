@@ -50,6 +50,11 @@
   summary{cursor:pointer;font-weight:600}
   .math{font:12px/1.6 ui-monospace,Menlo,Consolas,monospace;background:#fff;border:1px solid var(--line);border-radius:6px;padding:10px;white-space:pre-wrap}
   .warn{color:var(--accent);font-size:13px}
+  .matches{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .match{display:flex;align-items:center;gap:8px;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:5px 9px 5px 5px;font:500 13px system-ui,sans-serif;cursor:pointer}
+  .match:hover,.match.sel{border-color:var(--accent);background:var(--accent-soft)}
+  .match .chip{width:26px;height:26px;border-radius:4px;border:1px solid rgba(0,0,0,.15)}
+  .match small{color:var(--muted);font-weight:400}
   .swatch{width:18px;height:18px;border-radius:4px;border:1px solid var(--line);display:inline-block;vertical-align:middle}
   @media (max-width:760px){.film{grid-template-columns:1fr}}
   @media print{header,.drop,button,.btn,details,.noprint{display:none!important} section.card{border:0}}
@@ -123,6 +128,7 @@ Screen ink (auto) ≈ 3 g per inch of squeegee (image width + 4 in) + 30 g, for 
 </main>
 
 <script src="formulas.js"></script>
+<script src="pantone.js"></script>
 <datalist id="codes"></datalist>
 <script>
 /* ---------- constants ---------- */
@@ -142,13 +148,53 @@ function fillCodes(){
   const dl=$("codes"); dl.innerHTML="";
   Object.keys(DB[$("system").value]||{}).forEach(c=>dl.appendChild(new Option(c)));
 }
-fillCodes(); $("system").addEventListener("change",fillCodes);
+fillCodes(); $("system").addEventListener("change",()=>{fillCodes(); films.forEach(showMatches);});
 // Recipe: pasted text wins; otherwise look the code up in the built-in Screen Print Direct data.
 function getRecipe(f){
   if(f.recipeText.trim()) return {rows:parseRecipe(f.recipeText), src:"pasted"};
   const list=(DB[job().system]||{})[f.code.trim().toUpperCase()];
   return list ? {rows:list.map(([name,pct])=>({name,pct})), src:"db"} : {rows:[], src:""};
 }
+/* ---------- hex → Pantone code (CIEDE2000, like pantoneconverter.com) ---------- */
+const PHEX = window.PANTONE_HEX || {};
+function hexToLab(hex){
+  hex=hex.replace("#",""); if(hex.length===3) hex=[...hex].map(c=>c+c).join("");
+  const lin=v=>{v/=255; return v<=0.04045? v/12.92 : Math.pow((v+0.055)/1.055,2.4);};
+  const r=lin(parseInt(hex.slice(0,2),16)), g=lin(parseInt(hex.slice(2,4),16)), b=lin(parseInt(hex.slice(4,6),16));
+  let X=(r*0.4124564+g*0.3575761+b*0.1804375)/0.95047, Y=(r*0.2126729+g*0.7151522+b*0.0721750), Z=(r*0.0193339+g*0.1191920+b*0.9503041)/1.08883;
+  const f=t=>t>0.008856? Math.cbrt(t) : 7.787*t+16/116;
+  X=f(X);Y=f(Y);Z=f(Z);
+  return [116*Y-16, 500*(X-Y), 200*(Y-Z)];
+}
+function deltaE00([L1,a1,b1],[L2,a2,b2]){
+  const rad=Math.PI/180, deg=180/Math.PI;
+  const C1=Math.hypot(a1,b1), C2=Math.hypot(a2,b2), Cb=(C1+C2)/2;
+  const G=0.5*(1-Math.sqrt(Math.pow(Cb,7)/(Math.pow(Cb,7)+Math.pow(25,7))));
+  const a1p=(1+G)*a1, a2p=(1+G)*a2, C1p=Math.hypot(a1p,b1), C2p=Math.hypot(a2p,b2);
+  const h=(b,a)=>{ if(a===0&&b===0) return 0; const t=Math.atan2(b,a)*deg; return t<0?t+360:t; };
+  const h1p=h(b1,a1p), h2p=h(b2,a2p);
+  const dL=L2-L1, dC=C2p-C1p;
+  let dh=0; if(C1p*C2p!==0){ dh=h2p-h1p; if(dh>180) dh-=360; else if(dh<-180) dh+=360; }
+  const dH=2*Math.sqrt(C1p*C2p)*Math.sin(dh/2*rad);
+  const Lb=(L1+L2)/2, Cbp=(C1p+C2p)/2;
+  let hb=h1p+h2p; if(C1p*C2p!==0){ if(Math.abs(h1p-h2p)>180) hb += (hb<360?360:-360); hb/=2; }
+  const T=1-0.17*Math.cos((hb-30)*rad)+0.24*Math.cos(2*hb*rad)+0.32*Math.cos((3*hb+6)*rad)-0.20*Math.cos((4*hb-63)*rad);
+  const dTh=30*Math.exp(-Math.pow((hb-275)/25,2));
+  const RC=2*Math.sqrt(Math.pow(Cbp,7)/(Math.pow(Cbp,7)+Math.pow(25,7)));
+  const SL=1+0.015*Math.pow(Lb-50,2)/Math.sqrt(20+Math.pow(Lb-50,2)), SC=1+0.045*Cbp, SH=1+0.015*Cbp*T;
+  const RT=-Math.sin(2*dTh*rad)*RC;
+  return Math.sqrt(Math.pow(dL/SL,2)+Math.pow(dC/SC,2)+Math.pow(dH/SH,2)+RT*(dC/SC)*(dH/SH));
+}
+const LAB = Object.fromEntries(Object.entries(PHEX).map(([c,h])=>[c,hexToLab(h)]));
+// Closest Pantone codes that have a Screen Print Direct formula in the selected ink system.
+function nearestCodes(hex, n=5){
+  const lab=hexToLab(hex), sysCodes=DB[job().system]||{};
+  return Object.keys(LAB).filter(c=>sysCodes[c]).map(c=>({code:c,hex:PHEX[c],dE:deltaE00(lab,LAB[c])}))
+    .sort((a,b)=>a.dE-b.dE).slice(0,n);
+}
+const validHex = v => /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v.trim());
+const normHex = v => { v=v.trim().replace("#",""); if(v.length===3) v=[...v].map(c=>c+c).join(""); return "#"+v.toUpperCase(); };
+
 const films = [];   // {id,name,img,crop,threshold,invert,auto,coverage,colorName,code,recipeText,hex}
 let nextId = 1;
 
@@ -298,7 +344,7 @@ function cmsLink(f, grams){
 /* ---------- UI per film ---------- */
 function addFilm(name, img){
   const f={id:nextId++, name, img, threshold:128, invert:false, auto:true,
-           colorName: name.replace(/\.[^.]+$/,"").replace(/[_-]+/g," "), code:"", recipeText:"", hex:"#c8361d"};
+           colorName: name.replace(/\.[^.]+$/,"").replace(/[_-]+/g," "), code:"", recipeText:"", hex:"#c8361d", hexQuery:""};
   f.px=getPixels(img);
   const el=document.createElement("div"); el.className="film"; f.el=el;
   el.innerHTML=`
@@ -327,6 +373,11 @@ function addFilm(name, img){
         <div><label>SPD colour code</label><input data-k="code" placeholder="e.g. 100, 186, BLACK" list="codes"></div>
         <div><label>Swatch</label><input type="color" data-k="hex" style="padding:2px;height:38px"></div>
       </div>
+      <div class="noprint" style="margin-top:10px">
+        <label>Your hex colour → SPD colour code</label>
+        <div class="row"><input data-k="hexin" placeholder="#C8102E" style="max-width:160px"><span class="hint">Closest Pantone Coated colours that have a Screen Print Direct formula. Click one to use it.</span></div>
+        <div class="matches" data-k="matches"></div>
+      </div>
       <div class="stats" data-k="stats"></div>
       <div data-k="mix"></div>
       <div class="noprint" style="margin-top:12px">
@@ -348,8 +399,9 @@ RAPID CURE GREEN 0.26%"></textarea>
   q("inv").addEventListener("change",e=>{f.invert=e.target.checked; analyse(f); render(f); summary();});
   el.querySelectorAll("[data-c]").forEach(inp=>inp.addEventListener("input",()=>{readCropInputs(f); analyse(f); render(f); summary();}));
   q("cname").addEventListener("input",e=>{f.colorName=e.target.value; render(f); summary();});
-  q("code").addEventListener("input",e=>{f.code=e.target.value; render(f); summary();});
-  q("hex").addEventListener("input",e=>{f.hex=e.target.value; summary();});
+  q("code").addEventListener("input",e=>{f.code=e.target.value; render(f); showMatches(f); summary();});
+  q("hex").addEventListener("input",e=>{f.hex=e.target.value; q("hexin").value=f.hex.toUpperCase(); f.hexQuery=f.hex; showMatches(f); summary();});
+  q("hexin").addEventListener("input",e=>{ const v=e.target.value; if(validHex(v)){ f.hexQuery=normHex(v); f.hex=f.hexQuery.toLowerCase(); q("hex").value=f.hex; } else f.hexQuery=""; showMatches(f); summary();});
   q("recipe").addEventListener("input",e=>{f.recipeText=e.target.value; render(f); summary();});
   q("rm").addEventListener("click",()=>{films.splice(films.indexOf(f),1); el.remove(); summary();});
   films.push(f);
@@ -357,6 +409,18 @@ RAPID CURE GREEN 0.26%"></textarea>
   films.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
   films.forEach(x=>$("films").appendChild(x.el));
   analyse(f); render(f); summary();
+}
+function showMatches(f){
+  const box=f.el.querySelector('[data-k="matches"]');
+  if(!f.hexQuery){ box.innerHTML=""; return; }
+  const m=nearestCodes(f.hexQuery);
+  box.innerHTML = m.length ? m.map((x,i)=>`<button type="button" class="match${f.code.trim().toUpperCase()===x.code?" sel":""}" data-code="${esc(x.code)}" data-hex="${x.hex}">
+      <span class="chip" style="background:${x.hex}"></span><span>${esc(x.code)}<br><small>ΔE ${x.dE.toFixed(2)}${i===0?" · closest":""}</small></span></button>`).join("")
+    : `<span class="warn">No matching codes for this ink system.</span>`;
+  box.querySelectorAll(".match").forEach(b=>b.addEventListener("click",()=>{
+    f.code=b.dataset.code; f.el.querySelector('[data-k="code"]').value=f.code;
+    render(f); showMatches(f); summary();
+  }));
 }
 function fillCropInputs(f){
   const {w,h}=f.px,{x0,y0,x1,y1}=f.crop,el=f.el;
