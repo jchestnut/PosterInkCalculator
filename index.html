@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Poster Ink Calculator — Screen Printing</title>
+<style>
+  :root{
+    --bg:#f4f1ea; --paper:#fffdf8; --ink:#141414; --muted:#6b675f; --line:#d9d3c7;
+    --accent:#c8361d; --accent-soft:#f6e2dc; --ok:#2f6b3a;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{background:var(--ink);color:#fff;padding:22px 24px}
+  header h1{margin:0;font:700 26px/1.1 Georgia,"Times New Roman",serif;letter-spacing:.02em}
+  header p{margin:6px 0 0;color:#cfcac0;max-width:820px}
+  main{max-width:1180px;margin:0 auto;padding:20px}
+  section.card{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-bottom:18px}
+  h2{margin:0 0 12px;font:700 18px Georgia,serif}
+  h3{margin:0 0 8px;font-size:15px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px 16px}
+  label{display:block;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}
+  input,select,textarea{width:100%;padding:8px 9px;border:1px solid var(--line);border-radius:6px;background:#fff;font:inherit;color:inherit}
+  input[type=checkbox]{width:auto}
+  input[type=range]{padding:0}
+  textarea{min-height:92px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace}
+  .hint{font-size:12px;color:var(--muted);margin-top:4px}
+  .drop{border:2px dashed var(--line);border-radius:10px;padding:26px;text-align:center;cursor:pointer;background:#fff}
+  .drop.over{border-color:var(--accent);background:var(--accent-soft)}
+  .film{display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:20px;border-top:1px solid var(--line);padding-top:18px;margin-top:18px}
+  .film:first-child{border-top:0;margin-top:0;padding-top:0}
+  .film canvas{width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:#fff;display:block}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .big{font:700 30px/1 Georgia,serif}
+  .stat{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+  .stat .k{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600}
+  .stat .v{font:700 20px Georgia,serif;margin-top:2px}
+  .stat.hl{border-color:var(--accent);background:var(--accent-soft)}
+  .stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin:12px 0}
+  table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}
+  th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+  th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  tfoot td{font-weight:700}
+  button,.btn{display:inline-block;border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:6px;padding:8px 12px;font:600 13px system-ui,sans-serif;cursor:pointer;text-decoration:none}
+  button.ghost,.btn.ghost{background:#fff;color:var(--ink)}
+  button.danger{background:#fff;color:var(--accent);border-color:var(--accent)}
+  details{margin-top:10px}
+  summary{cursor:pointer;font-weight:600}
+  .math{font:12px/1.6 ui-monospace,Menlo,Consolas,monospace;background:#fff;border:1px solid var(--line);border-radius:6px;padding:10px;white-space:pre-wrap}
+  .warn{color:var(--accent);font-size:13px}
+  .swatch{width:18px;height:18px;border-radius:4px;border:1px solid var(--line);display:inline-block;vertical-align:middle}
+  @media (max-width:760px){.film{grid-template-columns:1fr}}
+  @media print{header,.drop,button,.btn,details,.noprint{display:none!important} section.card{border:0}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Poster Ink Calculator</h1>
+  <p>Upload your film positives. The app measures how much of each film is black (where ink passes through the screen),
+     works out how much ink the run needs, and scales the Screen Print Direct mixing formula to that amount.</p>
+</header>
+
+<main>
+  <section class="card">
+    <h2>1 · Job settings</h2>
+    <div class="grid">
+      <div><label for="w">Image width (in)</label><input id="w" type="number" step="0.1" min="0" value="18"></div>
+      <div><label for="h">Image height (in)</label><input id="h" type="number" step="0.1" min="0" value="24"></div>
+      <div><label for="qty">Posters to print</label><input id="qty" type="number" step="1" min="0" value="50"></div>
+      <div><label for="extra">Test / spoil sheets</label><input id="extra" type="number" step="1" min="0" value="10"></div>
+      <div><label for="system">Ink system</label>
+        <select id="system">
+          <option value="Plastisol Ready for Use Inks">Plastisol</option>
+          <option value="Water-Based Ready for Use Inks">Water-based</option>
+        </select></div>
+      <div><label for="mesh">Mesh count (threads/in)</label>
+        <select id="mesh"></select></div>
+      <div><label for="factor">Deposit factor</label><input id="factor" type="number" step="0.05" min="0.1" value="0.75">
+        <div class="hint">Share of the mesh's ink volume that lands on paper.</div></div>
+      <div><label for="hold">Screen + bucket ink (g)</label><input id="hold" type="number" step="5" min="0" placeholder="auto">
+        <div class="hint">Ink left in the flood bar / on the screen. Blank = auto.</div></div>
+      <div><label for="waste">Safety margin (%)</label><input id="waste" type="number" step="1" min="0" value="15"></div>
+      <div><label for="roundTo">Round batch up to (g)</label><input id="roundTo" type="number" step="1" min="1" value="10"></div>
+    </div>
+    <p class="hint">Width × height is the size of the printed image area on the poster (the black frame on the film), not the paper size.</p>
+  </section>
+
+  <section class="card">
+    <h2>2 · Films (one per colour)</h2>
+    <div id="drop" class="drop" tabindex="0">
+      <strong>Drop film images here</strong> or click to choose (JPG / PNG)<br>
+      <span class="hint">Black = ink. Registration marks outside the image area are ignored automatically.</span>
+      <input id="file" type="file" accept="image/*" multiple hidden>
+    </div>
+    <div id="films" style="margin-top:18px"></div>
+  </section>
+
+  <section class="card" id="summaryCard" hidden>
+    <h2>3 · Job summary</h2>
+    <div id="summary"></div>
+    <div class="row noprint" style="margin-top:12px"><button onclick="window.print()">Print mixing sheet</button></div>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>How the numbers are worked out</summary>
+      <div class="math" style="margin-top:10px">Coverage %      = black pixels ÷ all pixels inside the image area of the film
+Printed area    = width × height × coverage                       (in², → m²)
+Ink per poster  = printed area × mesh ink volume (cm³/m²) × deposit factor × ink density (g/cm³)
+Run ink         = ink per poster × (posters + test sheets)
+Ink to mix      = (run ink + screen/bucket ink) × (1 + safety margin), rounded up
+Recipe grams    = Screen Print Direct ink ratio % × ink to mix       (same scaling the CMS uses;
+                  ratios come from the CMS V11 colour data built into this app)
+
+Mesh ink volume = theoretical ink volume (Vth) of typical mesh at that count.
+Densities: plastisol ≈ 1.40 g/cm³, water-based ≈ 1.10 g/cm³.
+Screen ink (auto) ≈ 3 g per inch of squeegee (image width + 4 in) + 30 g, for plastisol; 70 % of that for water-based.</div>
+      <p class="hint">Tip: after a run, weigh what you actually used. If you used less than predicted, lower the deposit factor; if you ran short, raise it. Your settings are saved in this browser.</p>
+    </details>
+  </section>
+</main>
+
+<script src="formulas.js"></script>
+<datalist id="codes"></datalist>
+<script>
+/* ---------- constants ---------- */
+// Theoretical ink volume (cm³/m² ≈ µm wet film) for common mesh counts (threads per inch).
+const MESH = [[60,95],[86,70],[110,55],[125,48],[156,38],[160,37],[180,30],[200,27],[230,22],[280,17],[305,15]];
+const DENSITY = {"Plastisol Ready for Use Inks":1.40,"Water-Based Ready for Use Inks":1.10};
+const IN2_TO_M2 = 0.00064516;
+const CMS = "https://screenprintcms.com/Home/CustomizeColor";
+
+const $ = id => document.getElementById(id);
+const meshSel = $("mesh");
+MESH.forEach(([m,v]) => meshSel.add(new Option(`${m}  (≈${v} cm³/m²)`, m)));
+meshSel.value = 110;
+
+const DB = window.SPD_FORMULAS || {};
+function fillCodes(){
+  const dl=$("codes"); dl.innerHTML="";
+  Object.keys(DB[$("system").value]||{}).forEach(c=>dl.appendChild(new Option(c)));
+}
+fillCodes(); $("system").addEventListener("change",fillCodes);
+// Recipe: pasted text wins; otherwise look the code up in the built-in Screen Print Direct data.
+function getRecipe(f){
+  if(f.recipeText.trim()) return {rows:parseRecipe(f.recipeText), src:"pasted"};
+  const list=(DB[job().system]||{})[f.code.trim().toUpperCase()];
+  return list ? {rows:list.map(([name,pct])=>({name,pct})), src:"db"} : {rows:[], src:""};
+}
+const films = [];   // {id,name,img,crop,threshold,invert,auto,coverage,colorName,code,recipeText,hex}
+let nextId = 1;
+
+/* ---------- persistence ---------- */
+const SETTINGS = ["w","h","qty","extra","system","mesh","factor","hold","waste","roundTo"];
+try{
+  const s = JSON.parse(localStorage.getItem("inkcalc.settings")||"{}");
+  SETTINGS.forEach(k => { if(s[k]!==undefined) $(k).value = s[k]; });
+}catch(e){}
+function saveSettings(){
+  try{ const s={}; SETTINGS.forEach(k=>s[k]=$(k).value); localStorage.setItem("inkcalc.settings",JSON.stringify(s)); }catch(e){}
+}
+SETTINGS.forEach(k => $(k).addEventListener("input", () => { saveSettings(); recalcAll(); }));
+
+/* ---------- upload ---------- */
+const drop = $("drop"), fileIn = $("file");
+drop.addEventListener("click", () => fileIn.click());
+drop.addEventListener("keydown", e => { if(e.key==="Enter"||e.key===" ") fileIn.click(); });
+drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); handleFiles(e.dataTransfer.files); });
+fileIn.addEventListener("change", () => { handleFiles(fileIn.files); fileIn.value=""; });
+
+function handleFiles(list){
+  [...list].filter(f => f.type.startsWith("image/")).forEach(f => {
+    const url = URL.createObjectURL(f);
+    const img = new Image();
+    img.onload = () => addFilm(f.name, img);
+    img.src = url;
+  });
+}
+
+/* ---------- image analysis ---------- */
+const MAXPX = 1400;
+function getPixels(img){
+  const scale = Math.min(1, MAXPX / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = Math.round(img.naturalWidth*scale), h = Math.round(img.naturalHeight*scale);
+  const c = document.createElement("canvas"); c.width=w; c.height=h;
+  const ctx = c.getContext("2d"); ctx.fillStyle="#fff"; ctx.fillRect(0,0,w,h); ctx.drawImage(img,0,0,w,h);
+  const d = ctx.getImageData(0,0,w,h).data;
+  const lum = new Uint8Array(w*h);
+  for(let i=0,j=0;i<d.length;i+=4,j++) lum[j] = (d[i]*299 + d[i+1]*587 + d[i+2]*114)/1000;
+  return {w,h,lum};
+}
+function darkMask(f){
+  const {w,h,lum} = f.px, t=f.threshold, m = new Uint8Array(w*h);
+  for(let i=0;i<m.length;i++){ const dk = lum[i] < t; m[i] = f.invert ? !dk : dk; }
+  return m;
+}
+// Find the image area: columns/rows where more than 20 % of pixels are dark.
+// Registration targets and page-number tabs are small, so their columns stay below that.
+function autoCrop(f, mask){
+  const {w,h} = f.px, T = 0.2;
+  const col = new Float32Array(w);
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++) col[x]+=mask[y*w+x];
+  let x0=0,x1=w-1;
+  while(x0<w && col[x0]/h<=T) x0++;
+  while(x1>x0 && col[x1]/h<=T) x1--;
+  if(x0>=x1){ return {x0:0,y0:0,x1:w-1,y1:h-1}; }
+  const rw = x1-x0+1; let y0=0,y1=h-1;
+  const rowDark = y => { let s=0; for(let x=x0;x<=x1;x++) s+=mask[y*w+x]; return s/rw; };
+  while(y0<h && rowDark(y0)<=T) y0++;
+  while(y1>y0 && rowDark(y1)<=T) y1--;
+  if(y0>=y1){ y0=0; y1=h-1; }
+  return {x0,y0,x1,y1};
+}
+function analyse(f){
+  const mask = darkMask(f);
+  if(f.auto) f.crop = autoCrop(f, mask);
+  const {x0,y0,x1,y1} = f.crop, w=f.px.w;
+  let dark=0, n=0;
+  for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ dark+=mask[y*w+x]; n++; }
+  f.coverage = n ? dark/n : 0;
+  draw(f, mask);
+}
+function draw(f, mask){
+  const c = f.el.querySelector("canvas"), {w,h,lum} = f.px;
+  c.width=w; c.height=h;
+  const ctx=c.getContext("2d"), im=ctx.createImageData(w,h), d=im.data;
+  const {x0,y0,x1,y1}=f.crop;
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+    const i=y*w+x, o=i*4, inside = x>=x0&&x<=x1&&y>=y0&&y<=y1;
+    if(mask[i]){ if(inside){d[o]=200;d[o+1]=54;d[o+2]=29;} else {d[o]=d[o+1]=d[o+2]=150;} }
+    else { d[o]=d[o+1]=d[o+2]= inside?255:235; }
+    d[o+3]=255;
+  }
+  ctx.putImageData(im,0,0);
+  ctx.strokeStyle="#141414"; ctx.lineWidth=Math.max(2,w/300); ctx.setLineDash([w/80,w/120]);
+  ctx.strokeRect(x0,y0,x1-x0,y1-y0);
+}
+
+/* ---------- recipe parsing ---------- */
+// Accepts rows copied from screenprintcms.com, e.g.
+// "Plastisol Ready for Use Inks | 100 | 74.5% | RAPID CURE WHITE | 74.50"  (tabs or pipes)
+// or simple lines: "RAPID CURE WHITE 74.5%"  /  "74.5% Rapid Cure White"
+function parseRecipe(text){
+  const out=[];
+  text.split(/\r?\n/).forEach(line=>{
+    line=line.trim(); if(!line) return;
+    const cells=line.split(/\t|\|/).map(s=>s.trim()).filter(Boolean);
+    if(cells.length>=2){
+      const pi=cells.findIndex(c=>/^\d+(\.\d+)?\s*%$/.test(c));
+      if(pi>=0){
+        const name = cells.slice(pi+1).find(c=>/[A-Za-z]/.test(c) && !/^\d/.test(c));
+        if(name){ out.push({name, pct:parseFloat(cells[pi])}); return; }
+      }
+    }
+    let m=line.match(/^(\d+(?:\.\d+)?)\s*%\s*(.+)$/);
+    if(m){ out.push({name:m[2].trim(),pct:parseFloat(m[1])}); return; }
+    m=line.match(/^(.*?[A-Za-z].*?)[\s:,-]+(\d+(?:\.\d+)?)\s*%?$/);
+    if(m){ out.push({name:m[1].trim(),pct:parseFloat(m[2])}); }
+  });
+  return out.filter(r=>r.pct>0);
+}
+
+/* ---------- calculation ---------- */
+function job(){
+  const num = id => parseFloat($(id).value)||0;
+  const system=$("system").value, mesh=+$("mesh").value;
+  const vth = (MESH.find(m=>m[0]===mesh)||MESH[2])[1];
+  const w=num("w"), h=num("h");
+  const autoHold = (3*(w+4)+30) * (system.startsWith("Water")?0.7:1);
+  const holdRaw = $("hold").value.trim();
+  return {w,h,qty:num("qty"),extra:num("extra"),system,mesh,vth,factor:num("factor")||0.75,
+          density:DENSITY[system],hold: holdRaw===""?autoHold:num("hold"),holdAuto:holdRaw==="",
+          waste:num("waste")/100,roundTo:Math.max(1,num("roundTo"))};
+}
+function calc(f){
+  const j=job();
+  const printedIn2 = j.w*j.h*f.coverage;
+  const perPrint = printedIn2*IN2_TO_M2 * j.vth * j.factor * j.density;   // grams
+  const prints = j.qty + j.extra;
+  const run = perPrint*prints;
+  const raw = (run + j.hold)*(1+j.waste);
+  const batch = Math.ceil(raw/j.roundTo)*j.roundTo;
+  return {j,printedIn2,perPrint,prints,run,raw,batch};
+}
+const g = v => v<10 ? v.toFixed(2) : v<100 ? v.toFixed(1) : Math.round(v).toLocaleString();
+const oz = v => (v/28.3495).toFixed(1);
+
+function cmsLink(f, grams){
+  const j=job();
+  // Same query format the screenprintcms.com "Customize Color" button uses.
+  return `${CMS}?TYPE=${encodeURIComponent(j.system)}&CC=${encodeURIComponent(f.code.trim())}&RA=${grams}&UOM=GRAMS`;
+}
+
+/* ---------- UI per film ---------- */
+function addFilm(name, img){
+  const f={id:nextId++, name, img, threshold:128, invert:false, auto:true,
+           colorName: name.replace(/\.[^.]+$/,"").replace(/[_-]+/g," "), code:"", recipeText:"", hex:"#c8361d"};
+  f.px=getPixels(img);
+  const el=document.createElement("div"); el.className="film"; f.el=el;
+  el.innerHTML=`
+    <div>
+      <canvas></canvas>
+      <div class="hint">Red = ink area counted. Dashed box = image area.</div>
+      <div style="margin-top:10px">
+        <label>Black threshold <span data-k="thv"></span></label>
+        <input type="range" min="40" max="220" value="128" data-k="th">
+      </div>
+      <div class="row" style="margin-top:6px">
+        <label class="row" style="text-transform:none;font-weight:500"><input type="checkbox" data-k="auto" checked> Auto-detect image area</label>
+        <label class="row" style="text-transform:none;font-weight:500"><input type="checkbox" data-k="inv"> Film is negative</label>
+      </div>
+      <div class="grid noprint" data-k="manual" style="grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px" hidden>
+        <div><label>Left %</label><input type="number" data-c="l" min="0" max="100" step="0.5"></div>
+        <div><label>Right %</label><input type="number" data-c="r" min="0" max="100" step="0.5"></div>
+        <div><label>Top %</label><input type="number" data-c="t" min="0" max="100" step="0.5"></div>
+        <div><label>Bottom %</label><input type="number" data-c="b" min="0" max="100" step="0.5"></div>
+      </div>
+      <button class="danger noprint" style="margin-top:10px" data-k="rm">Remove film</button>
+    </div>
+    <div>
+      <div class="grid" style="grid-template-columns:2fr 1fr 60px">
+        <div><label>Colour name</label><input data-k="cname"></div>
+        <div><label>SPD colour code</label><input data-k="code" placeholder="e.g. 100, 186, BLACK" list="codes"></div>
+        <div><label>Swatch</label><input type="color" data-k="hex" style="padding:2px;height:38px"></div>
+      </div>
+      <div class="stats" data-k="stats"></div>
+      <div data-k="mix"></div>
+      <div class="noprint" style="margin-top:12px">
+        <label>Override formula (optional)</label>
+        <textarea data-k="recipe" placeholder="Leave empty to use the built-in Screen Print Direct formula for the code above.
+To use your own formula, paste it from screenprintcms.com or type one pigment per line:
+RAPID CURE WHITE 74.5%
+RAPID CURE YELLOW 25.24%
+RAPID CURE GREEN 0.26%"></textarea>
+        <div class="hint">Only needed for custom colours or codes not in the built-in data.</div>
+      </div>
+      <details class="noprint"><summary>Show working</summary><div class="math" data-k="work"></div></details>
+    </div>`;
+  $("films").appendChild(el);
+  const q=k=>el.querySelector(`[data-k="${k}"]`);
+  q("cname").value=f.colorName; q("hex").value=f.hex;
+  q("th").addEventListener("input",e=>{f.threshold=+e.target.value; analyse(f); render(f); summary();});
+  q("auto").addEventListener("change",e=>{f.auto=e.target.checked; q("manual").hidden=f.auto; if(!f.auto) fillCropInputs(f); analyse(f); render(f); summary();});
+  q("inv").addEventListener("change",e=>{f.invert=e.target.checked; analyse(f); render(f); summary();});
+  el.querySelectorAll("[data-c]").forEach(inp=>inp.addEventListener("input",()=>{readCropInputs(f); analyse(f); render(f); summary();}));
+  q("cname").addEventListener("input",e=>{f.colorName=e.target.value; render(f); summary();});
+  q("code").addEventListener("input",e=>{f.code=e.target.value; render(f); summary();});
+  q("hex").addEventListener("input",e=>{f.hex=e.target.value; summary();});
+  q("recipe").addEventListener("input",e=>{f.recipeText=e.target.value; render(f); summary();});
+  q("rm").addEventListener("click",()=>{films.splice(films.indexOf(f),1); el.remove(); summary();});
+  films.push(f);
+  // keep films in file-name order (images finish loading in random order)
+  films.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+  films.forEach(x=>$("films").appendChild(x.el));
+  analyse(f); render(f); summary();
+}
+function fillCropInputs(f){
+  const {w,h}=f.px,{x0,y0,x1,y1}=f.crop,el=f.el;
+  el.querySelector('[data-c="l"]').value=(x0/w*100).toFixed(1);
+  el.querySelector('[data-c="r"]').value=((w-1-x1)/w*100).toFixed(1);
+  el.querySelector('[data-c="t"]').value=(y0/h*100).toFixed(1);
+  el.querySelector('[data-c="b"]').value=((h-1-y1)/h*100).toFixed(1);
+}
+function readCropInputs(f){
+  const {w,h}=f.px,el=f.el,v=k=>Math.min(100,Math.max(0,parseFloat(el.querySelector(`[data-c="${k}"]`).value)||0))/100;
+  let x0=Math.round(v("l")*w), x1=Math.round(w-1-v("r")*w), y0=Math.round(v("t")*h), y1=Math.round(h-1-v("b")*h);
+  if(x1<=x0) x1=Math.min(w-1,x0+1); if(y1<=y0) y1=Math.min(h-1,y0+1);
+  f.crop={x0,y0,x1,y1};
+}
+
+function render(f){
+  const r=calc(f), el=f.el, q=k=>el.querySelector(`[data-k="${k}"]`);
+  q("thv").textContent=`(${f.threshold})`;
+  q("stats").innerHTML=`
+    <div class="stat"><div class="k">Ink coverage</div><div class="v">${(f.coverage*100).toFixed(1)}%</div></div>
+    <div class="stat"><div class="k">Per poster</div><div class="v">${g(r.perPrint)} g</div></div>
+    <div class="stat"><div class="k">Prints</div><div class="v">${r.prints}</div></div>
+    <div class="stat hl"><div class="k">Mix this much</div><div class="v">${r.batch.toLocaleString()} g</div><div class="hint">${oz(r.batch)} oz</div></div>`;
+
+  const R=getRecipe(f), rec=R.rows;
+  let mix="";
+  const link = f.code.trim()
+    ? `<a class="btn noprint" target="_blank" rel="noopener" href="${cmsLink(f,r.batch)}">Open formula on Screen Print Direct for ${r.batch} g →</a>`
+    : `<span class="hint noprint">Enter the Screen Print Direct colour code to get its mixing formula for ${r.batch} g.</span>`;
+  if(rec.length){
+    const tot=rec.reduce((s,x)=>s+x.pct,0);
+    const rows=rec.map(x=>`<tr><td>${esc(x.name)}</td><td class="num">${x.pct}%</td><td class="num">${(x.pct/100*r.batch).toFixed(2)}</td><td class="num">${(x.pct/100*r.batch/28.3495).toFixed(2)}</td></tr>`).join("");
+    mix=`<h3>Mixing recipe — ${esc(f.colorName)}${f.code?` (code ${esc(f.code)})`:""} · ${r.batch} g batch</h3>
+      <table><thead><tr><th>Pigment</th><th class="num">Ink ratio</th><th class="num">Grams</th><th class="num">Oz</th></tr></thead>
+      <tbody>${rows}</tbody>
+      <tfoot><tr><td>Total</td><td class="num">${+tot.toFixed(2)}%</td><td class="num">${(tot/100*r.batch).toFixed(2)}</td><td class="num">${(tot/100*r.batch/28.3495).toFixed(2)}</td></tr></tfoot></table>
+      <p class="hint">${R.src==="db"?"Formula from Screen Print Direct CMS data ("+esc(r.j.system.replace(" Ready for Use Inks",""))+").":"Your pasted formula."}</p>
+      ${Math.abs(tot-100)>0.5?`<p class="warn">Ratios add up to ${+tot.toFixed(2)}%, not 100%. Check the pasted formula.</p>`:""}
+      <div style="margin-top:8px">${link}</div>`;
+  } else {
+    mix=`<div>${link}</div>${f.code.trim()&&!R.src?`<p class="warn">Code “${esc(f.code)}” isn't in the built-in ${esc(r.j.system.replace(" Ready for Use Inks",""))} data. Check the code, or open the link and paste the formula below.</p>`:""}`;
+  }
+  q("mix").innerHTML=mix;
+
+  const j=r.j;
+  q("work").textContent=
+`Image area      ${j.w} × ${j.h} in = ${(j.w*j.h).toFixed(1)} in²
+Coverage        ${(f.coverage*100).toFixed(2)} %  →  printed ${r.printedIn2.toFixed(1)} in² (${(r.printedIn2*IN2_TO_M2).toFixed(4)} m²)
+Mesh ${j.mesh}        Vth ${j.vth} cm³/m² × factor ${j.factor} × density ${j.density} g/cm³
+Per poster      ${r.perPrint.toFixed(2)} g
+Run             ${r.perPrint.toFixed(2)} g × ${r.prints} prints = ${r.run.toFixed(1)} g
+Screen/bucket   ${r.j.hold.toFixed(0)} g${j.holdAuto?" (auto)":""}
++ margin        ${(j.waste*100).toFixed(0)} %  →  ${r.raw.toFixed(1)} g
+Mix             ${r.batch} g  (rounded up to ${j.roundTo} g)`;
+}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+
+function summary(){
+  const card=$("summaryCard");
+  if(!films.length){card.hidden=true;return;}
+  card.hidden=false;
+  const j=job(); let total=0;
+  const rows=films.map(f=>{const r=calc(f); total+=r.batch;
+    const rec=getRecipe(f).rows;
+    const recipe = rec.length ? rec.map(x=>`${esc(x.name)} ${(x.pct/100*r.batch).toFixed(1)} g`).join("<br>") : `<span class="hint">no formula entered</span>`;
+    return `<tr><td><span class="swatch" style="background:${f.hex}"></span> ${esc(f.colorName)}${f.code?` <span class="hint">(${esc(f.code)})</span>`:""}</td>
+      <td class="num">${(f.coverage*100).toFixed(1)}%</td><td class="num">${g(r.perPrint)} g</td>
+      <td class="num"><strong>${r.batch.toLocaleString()} g</strong><br><span class="hint">${oz(r.batch)} oz</span></td><td>${recipe}</td></tr>`;}).join("");
+  $("summary").innerHTML=`
+    <p class="hint">${j.qty} posters + ${j.extra} test sheets · image ${j.w} × ${j.h} in · ${j.system.replace(" Ready for Use Inks","")} · ${j.mesh} mesh</p>
+    <table><thead><tr><th>Colour</th><th class="num">Coverage</th><th class="num">Per poster</th><th class="num">Mix</th><th>Recipe</th></tr></thead>
+    <tbody>${rows}</tbody><tfoot><tr><td colspan="3">Total ink</td><td class="num">${total.toLocaleString()} g<br><span class="hint">${oz(total)} oz</span></td><td></td></tr></tfoot></table>`;
+}
+function recalcAll(){ films.forEach(render); summary(); }
+</script>
+</body>
+</html>
